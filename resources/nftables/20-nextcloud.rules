@@ -14,8 +14,8 @@ table inet filter {
 
                 # Nextcloud AIO management interface
                 oifname "nextcloud-aio" tcp dport 8080 accept
-                # 8443 only if you want to access it over the public internet with a valid certificate
-                # oifname "nextcloud-aio" tcp dport 8443 accept
+                # 8443 if you want to access it with a valid certificate
+                oifname "nextcloud-aio" tcp dport 8443 accept
 
                 # only necessary for the talk container
                 oifname "nextcloud-aio" tcp dport 3478 accept

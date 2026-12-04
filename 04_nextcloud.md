@@ -107,19 +107,23 @@ Create the docker compose file to start the nextcloud AIO stack.
 # install yq
 sudo wget https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 -O /usr/bin/yq && sudo chmod o+x /usr/bin/yq
 
+read -p "Enter the public domain of your nextcloud installation (e.g. private-cloud.org): " NC_FQDN
 read -p 'Enter the first IP address on which you want to expose this Nextcloud instance (e.g. "192.168.1.7" or "[1f97:1bc1:e360:0195::4]", IPv6 addresses must be enclosed in curly brackets!): ' NEXTCLOUD_IP
 
 # get docker compose file, apply custom settings
 # prepopulate the nextcloud-aio network in order to control the interface name, s.t. it can be referenced in the firewall rules
+# This has been adapted to https://github.com/nextcloud/all-in-one/blob/29a0bb163d3582170f3c4196ca5f1c8931a1dda6/compose.yaml, HEAD of main on 4.12.26
+# The empty AIO_EXTRA_HOSTS entry is currently necessary to stop AIO to add a hosts entry to the bridge interface
 curl https://raw.githubusercontent.com/nextcloud/all-in-one/refs/heads/main/compose.yaml \
 | yq "
   .services.nextcloud-aio-mastercontainer.environment.NEXTCLOUD_DATADIR = \"/srv/nc-data\" |
   .services.nextcloud-aio-mastercontainer.networks = [\"nextcloud-aio\"] |
+  .services.nextcloud-aio-mastercontainer.devices = [\"/dev/dri\"] |
   del(.services.nextcloud-aio-mastercontainer.network_mode) |
-  .services.nextcloud-aio-mastercontainer.ports =  [\"$NEXTCLOUD_IP:80:80\", \"8080:8080\"] |
-  .services.nextcloud-aio-mastercontainer.environment.APACHE_IP_BINDING = $NEXTCLOUD_IP |
-  .services.nextcloud-aio-mastercontainer.ports.[] style=\"double\" |
-  (.services.nextcloud-aio-mastercontainer.ports | key) line_comment=\"Omit port 8443, add it if you want to expose the AIO management interface on the internet with a certificate\" |
+  .services.nextcloud-aio-mastercontainer.ports[0] =  \"$NEXTCLOUD_IP:80:80\" |
+  .services.nextcloud-aio-mastercontainer.environment.APACHE_IP_BINDING = \"$NEXTCLOUD_IP\" |
+  .services.nextcloud-aio-mastercontainer.environment.AIO_EXTRA_HOSTS = \"\" |
+  .services.nextcloud-aio-mastercontainer.environment.NEXTCLOUD_MEMORY_LIMIT=\"2048M\" |
   .networks.nextcloud-aio = {
     \"driver\": \"bridge\",
     \"driver_opts\": {\"com.docker.network.bridge.name\": \"nextcloud-aio\"},
@@ -132,10 +136,7 @@ This gives access to the directory `/srv/nc-data-no-bkp`, which can be mounted a
 
 ```bash
 sudo yq -i "
-  .services.nextcloud-aio-mastercontainer.environment.NEXTCLOUD_MOUNT = \"/srv/nc-data-no-bkp\" |
-  .services.nextcloud-aio-mastercontainer.environment.NEXTCLOUD_ENABLE_DRI_DEVICE = \"true\" |
-  .services.nextcloud-aio-mastercontainer.environment.NEXTCLOUD_ADDITIONAL_APKS=\"imagemagick bash ffmpeg libva-utils libva-vdpau-driver libva-intel-driver intel-media-driver mesa-va-gallium\" |
-  .services.nextcloud-aio-mastercontainer.environment.NEXTCLOUD_MEMORY_LIMIT=\"2048M\"
+  .services.nextcloud-aio-mastercontainer.environment.NEXTCLOUD_MOUNT = \"/srv/nc-data-no-bkp\"
 " /opt/private-cloud/nextcloud.docker-compose.yaml
 ```
 
@@ -184,9 +185,8 @@ Create a random token, e.g. with `TOKEN=$(openssl rand -hex 32)`, and run `sudo 
 Create the file with environment variables for configuration:
 
 ```bash
-read -p "Enter the public domain of your nextcloud installation (e.g. https://private-cloud.org): " NC_FQDN
 sudo tee -a /etc/prometheus-nextcloud-exporter.env <<EOF
-NEXTCLOUD_SERVER=${NC_FQDN}
+NEXTCLOUD_SERVER=https://${NC_FQDN}
 NEXTCLOUD_AUTH_TOKEN=$TOKEN
 NEXTCLOUD_INFO_APPS=true
 EOF
@@ -225,7 +225,7 @@ sudo tee -a /etc/prometheus/prometheus.yml <<EOF
   - job_name: 'nextcloudremote'
     metrics_path: '/metrics.php'
     params:
-      url: ['${NC_FQDN}']
+      url: ['https://${NC_FQDN}']
     basic_auth:
       username: prometheus
       password: <replace>
