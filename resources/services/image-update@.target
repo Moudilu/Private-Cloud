@@ -1,0 +1,11 @@
+# USAGE
+# In a service that depends on a container image, add dependencies of type 
+# After= and BindsTo= to this unit "image-update@<systemd-escape 'image'>.target"
+# This will restart your unit if there was an update for the image.
+
+[Unit]
+Description=unit signaling updates of container image %I
+# Activate the service at startup and the timer that triggers periodic updates
+Wants=image-update@%i.service image-update@%i.timer
+# Delay activation of this target unit past the first update
+After=image-update@%i.service

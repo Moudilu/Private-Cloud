@@ -1,11 +1,12 @@
 [Unit]
 Description=Caddyserver as reverse-proxy for local services
-After=docker.service nss-lookup.target
-Requires=docker.service
+After=nss-lookup.target
+After=image-update@caddy:2.target image-update@caddy:2\x2dbuilder.target
+BindsTo=image-update@caddy:2.target image-update@caddy:2\x2dbuilder.target
 
 [Service]
 Type=simple
-ExecStart=docker compose -f /etc/local-caddy/compose.yaml up --build --pull=always
+ExecStart=docker compose -f /etc/local-caddy/compose.yaml up --build
 ExecReload=docker compose -f /etc/local-caddy/compose.yaml exec -w /etc/caddy caddy caddy reload .
 ExecStop=docker compose -f /etc/local-caddy/compose.yaml down
 Restart=always

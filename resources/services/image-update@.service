@@ -1,0 +1,16 @@
+[Unit]
+Description=Check for updates to %I and restart units binding to image-update@%i.target
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash -c 'set -euo pipefail; \
+  old_id="$(/usr/bin/docker image inspect --format "{{.Id}}" "%I" 2>/dev/null || true)"; \
+  /usr/bin/docker pull "%I"; \
+  new_id="$(/usr/bin/docker image inspect --format "{{.Id}}" "%I")"; \
+  if [ "$old_id" != "$new_id" ]; then \
+    echo "%I changed, restarting the target and binding units"; \
+    /usr/bin/systemctl restart "image-update@%i.target"; \
+  fi'

@@ -104,25 +104,23 @@ EOF
 Create the docker compose file to start the nextcloud AIO stack.
 
 ```bash
-# install yq
-sudo wget https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 -O /usr/bin/yq && sudo chmod o+x /usr/bin/yq
-
-read -p "Enter the public domain of your nextcloud installation (e.g. private-cloud.org): " NC_FQDN
-read -p 'Enter the first IP address on which you want to expose this Nextcloud instance (e.g. "192.168.1.7" or "[1f97:1bc1:e360:0195::4]", IPv6 addresses must be enclosed in curly brackets!): ' NEXTCLOUD_IP
-
 # get docker compose file, apply custom settings
 # prepopulate the nextcloud-aio network in order to control the interface name, s.t. it can be referenced in the firewall rules
-# This has been adapted to https://github.com/nextcloud/all-in-one/blob/29a0bb163d3582170f3c4196ca5f1c8931a1dda6/compose.yaml, HEAD of main on 4.12.26
-# The empty AIO_EXTRA_HOSTS entry is currently necessary to stop AIO to add a hosts entry to the bridge interface
+# This has been adapted to https://github.com/nextcloud/all-in-one/blob/138f697e34603e116aad9ad9503d4db17e5a55eb/compose.yaml, HEAD of main on 31.12.26
+
+# The port on which the webserver runs internally on the docker network
+APACHE_PORT=11000
 curl https://raw.githubusercontent.com/nextcloud/all-in-one/refs/heads/main/compose.yaml \
 | yq "
   .services.nextcloud-aio-mastercontainer.environment.NEXTCLOUD_DATADIR = \"/srv/nc-data\" |
   .services.nextcloud-aio-mastercontainer.networks = [\"nextcloud-aio\"] |
   .services.nextcloud-aio-mastercontainer.devices = [\"/dev/dri\"] |
   del(.services.nextcloud-aio-mastercontainer.network_mode) |
-  .services.nextcloud-aio-mastercontainer.ports[0] =  \"$NEXTCLOUD_IP:80:80\" |
-  .services.nextcloud-aio-mastercontainer.environment.APACHE_IP_BINDING = \"$NEXTCLOUD_IP\" |
-  .services.nextcloud-aio-mastercontainer.environment.AIO_EXTRA_HOSTS = \"\" |
+  del(.services.nextcloud-aio-mastercontainer.ports[0]) |
+  .services.nextcloud-aio-mastercontainer.environment.APACHE_IP_BINDING = \"@INTERNAL\" |
+  .services.nextcloud-aio-mastercontainer.environment.APACHE_PORT = \"${APACHE_PORT}\" |
+  .services.nextcloud-aio-mastercontainer.environment.APACHE_ADDITIONAL_NETWORK = \"external-reverse-proxy\" |
+  .services.nextcloud-aio-mastercontainer.environment.TALK_PORT = \"443\" |
   .services.nextcloud-aio-mastercontainer.environment.NEXTCLOUD_MEMORY_LIMIT=\"2048M\" |
   .networks.nextcloud-aio = {
     \"driver\": \"bridge\",
@@ -140,20 +138,57 @@ sudo yq -i "
 " /opt/private-cloud/nextcloud.docker-compose.yaml
 ```
 
-Configure the firewall to allow forwarding of packets to Nextcloud:
+Configure the firewall to allow forwarding of packets to Nextcloud aio interface:
 
 ```bash
 sudo install -m 600 ./resources/nftables/20-nextcloud.rules /etc/inet-filter.rules.d
 sudo systemctl reload nftables.service
 ```
 
-The nextcloud instance is started with the command `sudo docker compose -f /opt/private-cloud/nextcloud.docker-compose.yaml up -d`. It is marked to restart always so will restart also after a reboot. If you change any configuration in the docker compose file, e. g. add a community container or so, you can run the same command. This will not delete any data.
+The nextcloud instance is started with the command `sudo docker compose -f /opt/private-cloud/nextcloud.docker-compose.yaml up -d`. It is marked to restart always so will restart also after a reboot. If you change any configuration in the docker compose file, run `down`, then the `up` command again. This will not delete any data.
 
 To stop the nextcloud service, you should go to the webinterface of the mastercontainer, see its [readme](https://github.com/nextcloud/all-in-one).
 
-Remember to open ports 80, 443 and, if you want to run the talk container, also 3478 in your router. This usually includes adding firewall exceptions for those ports to your nextcloud instance and adding NAT forwarding rules for IPv4.
-
 If you run Nextcloud with only a public IPv6 address (e.g. for testing), you have to set additionally the environment variable `SKIP_DOMAIN_VALIDATION` to `"true"`.
+
+## Expose on external reverse proxy
+
+In your DNS, add the entries pointing to the main IP of your server.
+
+Remember to open ports 80 and 443 in your router. This usually includes adding firewall exceptions for those ports to your nextcloud instance and adding NAT forwarding rules for IPv4.
+
+You may add geoblocking in your router and limit access to only desired locations, but only for port 443. Port 80 should be unrestricted, since Let's encrypt needs it for certificate issuance.
+
+```bash
+read -p "Enter the public domain of your nextcloud installation (e.g. private-cloud.org): " NC_FQDN
+sudo install -D -m 644 /dev/stdin /etc/external-reverse-proxy/conf/sites-enabled/nextcloud << EOF
+${NC_FQDN} {
+	reverse_proxy nextcloud-aio-apache:${APACHE_PORT}
+
+	# TLS options
+	tls {
+		issuer acme {
+			# If you geoblock port 443, the tlsapln challenge will not work. Disable it, rely solely on http challenge (which uses port 80).
+			disable_tlsalpn_challenge
+		}
+	}
+}
+EOF
+
+# Add all CIDRs of the external-reverse-proxy network to the trusted proxies for Nextcloud
+# If the external-reverse-proxy changes its CIDRs (potentially if it gets recreated), you need to repeat this
+cidrs=$(sudo docker network inspect external-reverse-proxy \
+  --format '{{range .IPAM.Config}}{{if .Subnet}}{{println .Subnet}}{{end}}{{end}}')
+
+idx=2
+for cidr in $cidrs; do
+  sudo docker exec --user www-data nextcloud-aio-nextcloud \
+    php occ config:system:set trusted_proxies "$idx" --value="$cidr"
+  idx=$((idx + 1))
+done
+
+sudo systemctl reload external-reverse-proxy || sudo systemctl enable --now external-reverse-proxy
+```
 
 ## Configure Nextcloud
 
@@ -218,7 +253,7 @@ Add the dashboard with ID 20716 to Grafana.
 
 ### Monitor internet reachability
 
-If you want to monitor that your Nextcloud instance can be reached from the public internet, deploy the script [scripts/metrics.php](./scripts/metrics.php) to a remote server, on the path /metrics.php (or change the location below), and add the following scrape_config (replace basic_auth and target) and reload Prometheus:
+If you want to monitor that your Nextcloud instance can be reached from the public internet, deploy the script [scripts/metrics.php](./scripts/metrics.php) to a remote server on the path /metrics.php (or change the location below), make sure to (geo)allow requests from this server in your firewall and add the following scrape_config (replace basic_auth and target) and reload Prometheus:
 
 ```bash
 sudo tee -a /etc/prometheus/prometheus.yml <<EOF
