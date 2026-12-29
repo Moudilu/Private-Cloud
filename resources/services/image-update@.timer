@@ -1,0 +1,7 @@
+[Unit]
+Description=Periodically check for updates to %I
+
+[Timer]
+# Recheck every 30 to 35mins. If you need a different interval, overwrite the value in a drop-in unit.
+OnUnitInactiveSec=30m
+RandomizedDelaySec=5m

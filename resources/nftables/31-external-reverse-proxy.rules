@@ -1,0 +1,11 @@
+table inet filter {
+        chain forward {
+                # Allow traffic to a port in the docker network
+                # Matches packets to a specified network (find with ip a)
+                # Dport is the destination port on the container!
+
+                # Allow outgoing traffic, initiated by docker containers
+                # This includes container-container and container-world traffic 
+                iifname "extreverseproxy" accept
+        }
+}

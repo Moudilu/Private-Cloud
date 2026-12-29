@@ -1,0 +1,18 @@
+[Unit]
+Description=Caddyserver as reverse-proxy for public services
+After=nss-lookup.target
+After=image-update@caddy:2.target image-update@caddy:2\x2dbuilder.target
+BindsTo=image-update@caddy:2.target image-update@caddy:2\x2dbuilder.target
+
+[Service]
+Type=simple
+RuntimeDirectory=external-reverse-proxy
+ExecStartPre=/usr/bin/bash -c 'echo "EXTERNAL_CADDY_CIDRS=$(/usr/bin/docker network inspect external-reverse-proxy --format "{{range .IPAM.Config}}{{.Subnet}} {{end}}")" > /run/external-reverse-proxy/network-cidr.env'
+ExecStart=docker compose -f /etc/external-reverse-proxy/compose.yaml up --build
+ExecReload=docker compose -f /etc/external-reverse-proxy/compose.yaml exec -w /etc/caddy caddy caddy reload .
+ExecStop=docker compose -f /etc/external-reverse-proxy/compose.yaml down
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

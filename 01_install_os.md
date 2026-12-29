@@ -184,6 +184,9 @@ echo \
 sudo apt-get update
 
 sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+
+# Install the helper systemd units for updating images
+sudo install -m 644 -t /etc/systemd/system ./resources/services/image-update@.service ./resources/services/image-update@.target ./resources/services/image-update@.timer
 ```
 
 *Instead*, if you do not use IPv6 and prefer so, you can also install the much older version from the Ubuntu repositories:
@@ -297,6 +300,9 @@ The setup of your IP configuration might differ depending on your setup. You sho
 Configure a separate network interface for the internet-facing services. If you don't have VLANs in your local network, you may be able to just switch the line `vlans:` to `bridge:` instead (not tested).
 
 ```bash
+# install yq
+sudo wget https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 -O /usr/bin/yq && sudo chmod o+x /usr/bin/yq
+
 echo "Your current network configuration"
 ip a
 read -p "Enter the name of the network interface you want to configure an IPv6 address on (usually starts with eth or enp):" NETWORK_INTERFACE

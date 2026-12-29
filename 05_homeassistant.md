@@ -145,7 +145,7 @@ cat | sudo install -m 644 -D /dev/stdin /etc/nfs.conf.d/bind-address.conf << EOF
 host=192.168.123.1
 EOF
 # make sure nfs-server starts only after the interface is up
-cat | sudo install -D /dev/stdin /etc/systemd/system/nfs-server.service.d/10-after-libvirtd.conf << EOF
+cat | sudo install -m 644 -D /dev/stdin /etc/systemd/system/nfs-server.service.d/10-after-libvirtd.conf << EOF
 [Unit]
 After=network-online.target libvirtd.service
 Wants=network-online.target

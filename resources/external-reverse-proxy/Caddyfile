@@ -1,0 +1,23 @@
+# Caddy configuration for the reverse proxy at the WAN ingress, exposing public services
+{
+	servers {
+		# Trust proxies in the external caddy docker network as passed via the environment variable.
+		trusted_proxies static {$EXTERNAL_CADDY_CIDRS}
+
+		listener_wrappers {
+			# Only required if Nextcloud Talk is enabled.
+			# Copied from https://github.com/szaimen/aio-caddy/blob/dc5a7c4fe82d99d85a254d93b28f8753097590e1/start.sh#L320
+			layer4 {
+				@turn not tls
+				route @turn {
+					proxy nextcloud-aio-talk:443
+				}
+				route
+			}
+
+			tls
+		}
+	}
+}
+
+import ./sites-enabled/*

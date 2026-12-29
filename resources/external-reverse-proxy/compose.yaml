@@ -1,0 +1,40 @@
+services:
+  caddy:
+    build:
+      dockerfile_inline: |
+        FROM caddy:2-builder AS builder
+
+        RUN xcaddy build \
+          --with github.com/mholt/caddy-l4
+
+        FROM caddy:2
+
+        COPY --from=builder /usr/bin/caddy /usr/bin/caddy
+    networks:
+      external-reverse-proxy:
+      dmz:
+        # IP addresses to be configured
+    env_file:
+      - /run/external-reverse-proxy/network-cidr.env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - /etc/external-reverse-proxy/conf:/etc/caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  external-reverse-proxy:
+    external: true
+  dmz:
+    driver: ipvlan
+    enable_ipv6: true
+    driver_opts:
+      parent: eth0
+    ipam:
+      config:
+        # CIDR for the DMZ network to be configured
