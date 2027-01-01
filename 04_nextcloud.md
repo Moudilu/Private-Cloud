@@ -120,7 +120,6 @@ curl https://raw.githubusercontent.com/nextcloud/all-in-one/refs/heads/main/comp
   .services.nextcloud-aio-mastercontainer.environment.APACHE_IP_BINDING = \"@INTERNAL\" |
   .services.nextcloud-aio-mastercontainer.environment.APACHE_PORT = \"${APACHE_PORT}\" |
   .services.nextcloud-aio-mastercontainer.environment.APACHE_ADDITIONAL_NETWORK = \"external-reverse-proxy\" |
-  .services.nextcloud-aio-mastercontainer.environment.TALK_PORT = \"443\" |
   .services.nextcloud-aio-mastercontainer.environment.NEXTCLOUD_MEMORY_LIMIT=\"2048M\" |
   .networks.nextcloud-aio = {
     \"driver\": \"bridge\",
@@ -144,6 +143,8 @@ Configure the firewall to allow forwarding of packets to Nextcloud aio interface
 sudo install -m 600 ./resources/nftables/20-nextcloud.rules /etc/inet-filter.rules.d
 sudo systemctl reload nftables.service
 ```
+
+Do not enable the Talk container in the AIO interface as in the current setup it does not work, since it can't expose its port (by default 3478 TCP; at least the UDP port is required, caddy can be configured to do STUN/TURN, see the caddy community container) on the VLAN interface. To use Nextcloud Talk, you probably would have to install the app from the store, and either setup a HPC container as in the AIO stack or as in https://nextcloud-talk.readthedocs.io/en/latest/quick-install/, exposing the port directly on the DMZ network, potentially on an own domain.
 
 The nextcloud instance is started with the command `sudo docker compose -f /opt/private-cloud/nextcloud.docker-compose.yaml up -d`. It is marked to restart always so will restart also after a reboot. If you change any configuration in the docker compose file, run `down`, then the `up` command again. This will not delete any data.
 

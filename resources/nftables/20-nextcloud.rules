@@ -9,6 +9,10 @@ table inet filter {
                 # 8443 if you want to access it with a valid certificate
                 oifname "nextcloud-aio" tcp dport 8443 accept
 
+                # only necessary for the talk container
+                oifname "nextcloud-aio" tcp dport 3478 accept
+                oifname "nextcloud-aio" udp dport 3478 accept
+
                 # Allow outgoing traffic, initiated by docker containers
                 # This includes container-container and container-world traffic 
                 iifname "nextcloud-aio" accept
